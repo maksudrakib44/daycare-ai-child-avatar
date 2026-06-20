@@ -1,0 +1,24 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environments
+.venv/
+venv/
+ENV/
+env/
+
+# Configuration & Secrets
+.env
+*.env
+
+# Local Generated Application Assets
+generated_output/
+*.png
+*.jpg
+*.jpeg
+
+# IDE Configurations
+.vscode/
+.idea/
