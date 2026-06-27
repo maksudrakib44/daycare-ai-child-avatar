@@ -1,14 +1,22 @@
+from io import BytesIO
+import zipfile
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import StreamingResponse
 from typing import Literal
 from app.onboard_avatar.service import generate_all_states_avatars
+from app.onboard_avatar.storage import upload_bytes_to_s3
+from config import settings
+import uuid
 
 router = APIRouter(
     prefix="/ai/avatar",
     tags=["Avatar Generation Engine"]
 )
 
-@router.post("/onboard", summary="Onboard child and generate all multi-state face avatars at once")
+@router.post(
+    "/onboard",
+    summary="Onboard child and generate all multi-state face avatars at once",
+)
 async def onboard_child_avatar(
     child_id: str = Form(..., description="Unique identification index of the child"),
     daycare_id: str = Form(..., description="Unique verification index of the daycare asset branch"),
@@ -16,8 +24,8 @@ async def onboard_child_avatar(
     file: UploadFile = File(..., description="Target reference identification photo source binary")
 ):
     """
-    Accepts child registration image photo and automatically compiles all 
-    core face-only emoji-style avatar states (happy, sad, sleeping, on_the_way) at the same time.
+    Accepts a reference photo and generates all required face avatar states in one call.
+    Returns object storage URLs for each generated PNG asset so the backend can own storage.
     """
     # 1. Enforce safety checks asserting clean content streams
     if not file.content_type.startswith("image/"):
@@ -38,24 +46,47 @@ async def onboard_child_avatar(
             mime_type=file.content_type,
             avatar_type=avatar_type
         )
-        
-        # Convert file paths to URLs for API response
-        import os
-        url_map = {}
-        for emotion, path in results_map.items():
-            if path:
-                filename = os.path.basename(path)
-                url_map[emotion] = f"/generated/{filename}"
-            else:
-                url_map[emotion] = None
-        return JSONResponse(
-            status_code=status.HTTP_201_CREATED,
-            content={
-                "status": "success",
-                "message": "Successfully generated full complete multi-state avatar profiles.",
+
+        failed = [emotion for emotion, image_bytes in results_map.items() if image_bytes is None]
+        if failed:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Generation failed for states: {', '.join(failed)}"
+            )
+
+        avatars = []
+        upload_successful = bool(settings.S3_BUCKET)
+
+        if upload_successful:
+            for emotion, image_bytes in results_map.items():
+                key = f"{daycare_id or 'unknown'}/{child_id}/{avatar_type}/{emotion}-{uuid.uuid4().hex}.png"
+                public_url = upload_bytes_to_s3(image_bytes, key, content_type=file.content_type)
+                if not public_url:
+                    upload_successful = False
+                    break
+
+                avatars.append({"emotion": emotion, "url": public_url, "file_key": key})
+
+        if upload_successful and avatars:
+            return {
                 "child_id": child_id,
                 "daycare_id": daycare_id,
-                "generated_avatars": url_map
+                "avatar_type": avatar_type,
+                "avatars": avatars,
+            }
+
+        archive_buffer = BytesIO()
+        with zipfile.ZipFile(archive_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for emotion, image_bytes in results_map.items():
+                filename = f"{child_id}_{avatar_type}_{emotion}.png"
+                archive.writestr(filename, image_bytes)
+
+        archive_buffer.seek(0)
+        return StreamingResponse(
+            archive_buffer,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f"attachment; filename=\"{child_id}_{avatar_type}_avatars.zip\""
             }
         )
         
