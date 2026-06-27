@@ -1,38 +1,66 @@
-from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, status
-from fastapi.responses import FileResponse
-from .request import AvatarOnboardForm
-from .service import generate_immediate_avatar
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, status
+from fastapi.responses import JSONResponse
+from typing import Literal
+from app.onboard_avatar.service import generate_all_states_avatars
 
-router = APIRouter(prefix="/ai/avatar", tags=["AI Onboarding Engine"])
+router = APIRouter(
+    prefix="/ai/avatar",
+    tags=["Avatar Generation Engine"]
+)
 
-@router.post("/onboard", status_code=status.HTTP_200_OK, response_class=FileResponse)
+@router.post("/onboard", summary="Onboard child and generate all multi-state face avatars at once")
 async def onboard_child_avatar(
-    form_data: AvatarOnboardForm = Depends(),
-    file: UploadFile = File(...)
+    child_id: str = Form(..., description="Unique identification index of the child"),
+    daycare_id: str = Form(..., description="Unique verification index of the daycare asset branch"),
+    avatar_type: Literal["cartoon", "watercolor", "pixel_art", "sticker"] = Form(..., description="Type of avatar to generate: cartoon, watercolor, pixel_art, or sticker"),
+    file: UploadFile = File(..., description="Target reference identification photo source binary")
 ):
-    if not file:
-        raise HTTPException(status_code=400, detail="Profile photo image asset required.")
+    """
+    Accepts child registration image photo and automatically compiles all 
+    core face-only emoji-style avatar states (happy, sad, sleeping, on_the_way) at the same time.
+    """
+    # 1. Enforce safety checks asserting clean content streams
+    if not file.content_type.startswith("image/"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid file processing format extension: [{file.content_type}]. Only raw image binaries allowed."
+        )
 
     try:
-        # Read the raw uploaded image file into memory bytes
+        # 2. Read file bytes directly
         file_bytes = await file.read()
         
-        # Pass the bytes and mime type into our advanced dual-stage pipeline
-        saved_file_path = await generate_immediate_avatar(
-            child_id=form_data.childId,
-            daycare_id=form_data.daycareId,
+        # 3. Trigger batch generation execution flow
+        results_map = await generate_all_states_avatars(
+            child_id=child_id,
+            daycare_id=daycare_id,
             file_bytes=file_bytes,
-            mime_type=file.content_type
+            mime_type=file.content_type,
+            avatar_type=avatar_type
         )
         
-        return FileResponse(
-            path=saved_file_path, 
-            media_type="image/png", 
-            filename=f"child_{form_data.childId}_avatar.png"
+        # Convert file paths to URLs for API response
+        import os
+        url_map = {}
+        for emotion, path in results_map.items():
+            if path:
+                filename = os.path.basename(path)
+                url_map[emotion] = f"/generated/{filename}"
+            else:
+                url_map[emotion] = None
+        return JSONResponse(
+            status_code=status.HTTP_201_CREATED,
+            content={
+                "status": "success",
+                "message": "Successfully generated full complete multi-state avatar profiles.",
+                "child_id": child_id,
+                "daycare_id": daycare_id,
+                "generated_avatars": url_map
+            }
         )
         
-    except Exception as e:
+    except Exception as pipeline_error:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Avatar generation processing run failed: {str(e)}"
+            detail=f"Avatar multi-batch generation processing run failed: {str(pipeline_error)}"
         )
