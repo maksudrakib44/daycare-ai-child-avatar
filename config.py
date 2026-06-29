@@ -1,4 +1,3 @@
-import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -10,11 +9,11 @@ class Settings(BaseSettings):
     PORT: int = 8000
     SERVICE_BASE_URL: str = "http://localhost:8000"
     # Optional S3 / object storage settings. If not provided, storage uploads will be disabled.
-    S3_BUCKET: str | None = None
+    S3_BUCKET_NAME: str | None = None
     S3_REGION: str | None = None
-    S3_ACCESS_KEY_ID: str | None = None
-    S3_SECRET_ACCESS_KEY: str | None = None
-    S3_ENDPOINT_URL: str | None = None
+    S3_ACCESS_KEY: str | None = None
+    S3_SECRET_KEY: str | None = None
+    S3_ENDPOINT: str | None = None
     S3_USE_SSL: bool = True
 
     model_config = SettingsConfigDict(

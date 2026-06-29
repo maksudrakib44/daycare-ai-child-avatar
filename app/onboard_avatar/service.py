@@ -9,52 +9,45 @@ from config import settings
 # =====================================================================
 # 1. SYSTEM-WIDE CONSTANTS & TOP 6 HIGH-ACCURACY EMOTION MODIFIERS
 # =====================================================================
-AVATAR_SIZE = "1024x1024"  # Mandated minimum resolution boundary for platform structures
+# Keep a supported minimum resolution for this model while preserving identity and expression.
+AVATAR_SIZE = "1024x1024"
 
-# Configured strictly for face-only emoji assets across your 6 required states
+# Generate the four key emotion states for speed and usability.
 EMOTION_MODIFIERS = {
-    "neutral": "The face must have a calm, restful, and relaxed facial expression with soft natural lips and direct gentle eyes.",
     "happy": "The face must have a joyful, big radiant open-mouthed smile, with bright sparkling eyes reflecting absolute happiness.",
-    "sad": "The face must have a distinct crying or sad pout expression, down-turned sad eyes, with soft cartoon teardrops streaming down the cheeks.",
+    "sad": "The face must have a distinct crying or sad pout expression, down-turned sad eyes, with soft cartoon tears or a sad mouth.",
     "surprised": "The face must have wide round open eyes, highly arched raised eyebrows, and a small round gasping open mouth 'O' shape of astonishment.",
-    "angry": "The face must have lowered knit eyebrows forming a distinct cute cartoon mad scowl, with slightly puffed cheeks and a determined tight mouth.",
-    "worried": "The face must have slightly upturned inner eyebrows, wide concerned eyes, and a small nervous wavy lip line of worry."
+    "angry": "The face must have lowered knit eyebrows forming a determined scowl, with slightly puffed cheeks and a tight mouth showing frustration."
 }
 
 # Avatar type style modifiers - HIGHLY DISTINCTIVE and unique rendering specifications
 AVATAR_STYLE_MODIFIERS = {
     "cartoon": (
-        "CARTOON STYLE: Bright, vibrant colors, bold thick black outlines separating each color region, exaggerated expressive features "
-        "with oversized eyes and mouth, cheerful and playful proportions. Use primary color saturation with light shading. "
-        "Maintain all facial identity features but express them with cartoon exaggeration and energy."
+        "CARTOON STYLE (IDENTITY-PRESERVING): Keep the drawing light and natural, not exaggerated. Preserve the exact same child identity across all emotions: same face shape, same skin tone, same eye color, same eyebrow shape, same nose and mouth structure, same hair length, same hair color, same hair texture, same hair parting, same hairline, and same visible marks. Only the expression should change."
     ),
     "watercolor": (
-        "WATERCOLOR STYLE: Soft, muted color palette with translucent paint washes, watercolor texture bleeding at edges, "
-        "flowing organic shapes, wet-on-wet effects, artistic splashes. Use secondary color undertones and gradual color transitions. "
-        "Preserve exact facial identity while rendering with impressionistic watercolor techniques—soft, flowing, atmospheric."
+        "WATERCOLOR STYLE (IDENTITY-PRESERVING): Use soft watercolor texture while preserving the exact same child identity across all emotions. Keep the facial proportions, age, hair shape, hair color, and visible features consistent with the source photo. Only the expression should change."
     ),
     "pixel_art": (
-        "PIXEL ART STYLE: Crisp pixelated edges, retro 8-bit or 16-bit appearance with limited discrete color palette (16-32 colors), "
-        "blocky geometric shapes, no anti-aliasing, grid-based pixel placement. Maintain recognizable facial identity proportions "
-        "but express them through pixel-perfect blocky mosaic technique with sharp color boundaries."
+        "PIXEL ART STYLE (IDENTITY-PRESERVING): Preserve the exact same child identity across all emotions in a limited-palette pixel style. Keep the same face proportions, age appearance, hair length, hair color, hair curl pattern, and visible marks as the source. Only the emotion should change."
     ),
     "sticker": (
-        "STICKER STYLE: Bold outlines with thick stroke borders (3-4px), flat solid colors with minimal shading, clean die-cut appearance, "
-        "slightly exaggerated proportions suitable for sticker cutting. Strong color contrast, no gradients, simple shapes. "
-        "Preserve exact facial identity but render with sticker-ready boldness and flat color simplicity."
+        "STICKER STYLE (IDENTITY-PRESERVING): Keep the sticker clean and simple, but preserve the same child identity in every version. Maintain the same face shape, skin tone, age look, hair type, hair color, hair size, and unique details. Only the emotional expression should differ."
     )
 }
 
 # Advanced structural engineering prompt focused heavily on facial mapping precision
 IDENTITY_EXTRACTION_PROMPT = (
-    "Analyze this child portrait photo with ABSOLUTE PRECISION and provide EXACT structural description of the face for avatar generation.\n"
+    "Analyze this child portrait photo with ABSOLUTE PRECISION and provide an EXACT structural description of the face for avatar generation.\n"
+    "Important rules: Do NOT invent features, do NOT add or assume dimples/freckles/marks unless clearly visible, and DO preserve the child's apparent age exactly.\n"
     "Output EXACTLY these 5 critical sentences (one per field, no more, no less):\n"
-    "1. PHYSICAL FACE STRUCTURE & TONE: Exact face shape, precise skin tone/undertone, age appearance.\n"
-    "2. INDIVIDUAL FACIAL BIOMETRIC POINTS: Eye shape, pupil color, eyebrow thickness/alignment, nose/lip exact scale and proportions.\n"
-    "3. HAIR VISIBILITY: State explicitly IF hair is visible in photo. If NO visible hair (bald, very short, or not shown), write 'NO_HAIR'. If hair IS visible, describe exact length, texture pattern, color, parting, and framing.\n"
-    "4. CHARACTERISTIC MICRO-DETAILS: Any defining features like dimples, moles, birthmarks, ear positioning, or distinctive natural lines.\n"
-    "5. EXACT FACE PROPORTIONS: Describe the exact positioning and proportions of eyes from center, forehead height ratio, cheekbone prominence, chin definition.\n"
-    "Output ONLY these 5 sentences. Be extremely specific and measurable. Do NOT describe hair if it's not visible in the source photo."
+    "1. PHYSICAL FACE STRUCTURE & TONE: Exact face shape, precise skin tone/undertone, apparent age range, jawline, cheek fullness, and overall facial silhouette.\n"
+    "2. INDIVIDUAL FACIAL BIOMETRIC POINTS: Eye shape, eye color, pupil size, eyebrow shape/thickness/alignment, nose shape/bridge/width, lip shape/fullness, and exact facial proportions.\n"
+    "3. HAIR VISIBILITY: State explicitly IF hair is visible in photo. If NO visible hair write 'NO_HAIR'. If hair IS visible, describe exact length, texture (straight/wavy/curly), curl tightness, color, parting, hairline, and precise face-framing behavior.\n"
+        "3. HAIR VISIBILITY: State explicitly IF hair is visible in photo. If NO visible hair write 'NO_HAIR'. If hair IS visible, describe exact length (short/medium/long or approximate cm), texture (straight/wavy/curly), curl tightness (loose/wavy/tight), color, parting, hairline, and precise face-framing behavior.\n"
+    "4. CHARACTERISTIC MICRO-DETAILS: Only list visible defining features (dimples, moles, freckles, scars, birthmarks). If none are visible, write 'NO_DISTINCTIVE_MARKS'. Avoid guessing.\n"
+    "5. EXACT FACE PROPORTIONS: Describe eye spacing from center, forehead-to-face ratio, cheekbone prominence, nose-to-mouth distance, chin definition, and face width with precise relative measures.\n"
+    "Output ONLY these 5 sentences. Be extremely specific, measurable, and unique to this child."
 )
 
 # =====================================================================
@@ -133,7 +126,15 @@ async def extract_visual_identity_map(file_bytes: bytes, mime_type: str) -> tupl
     return "A child's face with natural facial features, soft round cheeks.", True
 
 
-async def generate_single_state_worker(emotion: str, instruction: str, identity_details: str, child_id: str, avatar_type: str = "cartoon", has_hair: bool = True) -> tuple:
+async def generate_single_state_worker(
+    emotion: str,
+    instruction: str,
+    identity_details: str,
+    avatar_type: str = "cartoon",
+    has_hair: bool = True,
+    source_image_bytes: bytes | None = None,
+    mime_type: str = "image/png",
+) -> tuple:
     """
     Worker task that handles generating a single avatar state.
     Designed to run concurrently in parallel execution batches.
@@ -149,33 +150,59 @@ async def generate_single_state_worker(emotion: str, instruction: str, identity_
     
     master_rendering_prompt = (
         f"ABSOLUTE CRITICAL REQUIREMENT FOR FACE IDENTITY MATCHING:\n"
-        f"Generate a mood-based icon avatar where the face looks IDENTICALLY RECOGNIZABLE to source photo.\n"
-        f"The facial identity is THE MOST IMPORTANT REQUIREMENT—it must match perfectly across all styles.\n\n"
+        f"Generate a mood-based icon avatar where the face is instantly recognizable as the exact same child from the provided source photo in every emotion variant.\n"
+        f"Use the source photo as a strict identity reference. The base identity must remain constant across all expressions: same face shape, same skin tone, same eyes, same eyebrows, same nose, same lips, same age appearance, same hair size, same hair color, same hair type, same curl pattern, same hairline, and same visible distinctive features.\n"
+        f"Only the facial expression should change. Do NOT invent or alter features, proportions, age, gender, or identity.\n"
+        f"The facial identity is THE HIGHEST PRIORITY—do not let style or emotion override the child’s recognizable identity.\n\n"
         f"SOURCE IDENTITY BLUEPRINT (REPLICATE EXACTLY):\n{identity_details}\n\n"
+        f"MANDATORY IDENTITY MATCH RULES (READ CAREFULLY):\n"
+        f"- Preserve the child’s apparent age exactly; do NOT make the child look older or younger.\n"
+        f"- Preserve the same face shape, skin tone, hairline, eye shape, eye color, eyebrow shape, nose shape, lip shape, chin definition, and overall face look in every variant.\n"
+        f"- Preserve only VISIBLE distinctive marks (dimples, moles, freckles). If the blueprint says 'NO_DISTINCTIVE_MARKS', do not add any.\n"
+        f"- Keep proportions accurate; avoid stylizations that alter perceived identity or age.\n"
+        f"- HAIR: If identity blueprint indicates 'NO_HAIR', render no hair. If hair is present, match length, volume, hairline, color, texture, curl type, parting, and face-framing behavior exactly.\n"
+        f"- For every child, keep the result visually unique and distinct from other children; avoid generic or interchangeable faces.\n\n"
         f"HAIR RENDERING: {hair_instruction}\n\n"
-        f"STYLE SPECIFICATION:\n{style_instruction}\n\n"
+        f"STYLE SPECIFICATION (light stylization only):\n{style_instruction}\n\n"
         f"EMOTION REQUIREMENT: {instruction}\n\n"
         f"RENDERING RULES:\n"
-        f"- Render ONLY face (and hair if visible in source, otherwise face only)\n"
-        f"- Absolutely NO neck, shoulders, body, clothing, or background\n"
-        f"- Circular portrait centered on light neutral background\n"
-        f"- Professional mood-icon style for app use\n"
-        f"- No text, logos, or watermark overlays\n\n"
+        f"- Render ONLY the head/face (and hair if visible). No neck, shoulders, clothing, or background elements.\n"
+        f"- Use subtle stylistic treatments; avoid heavy exaggeration of features that would change identity or age.\n"
+        f"- Do not invent marks, accessories, or clothing; do not add text or logos.\n"
+        f"- Ensure color choices do not alter apparent skin tone or hair color.\n"
+        f"- Keep each child’s face visually distinct and recognizable as an individual identity.\n\n"
         f"PRIORITY (DO NOT COMPROMISE):\n"
-        f"1. FACE IDENTITY ACCURACY - Must be instantly recognizable as the same person\n"
-        f"2. Style distinctiveness - Unique look for cartoon/watercolor/pixel_art/sticker\n"
-        f"3. Emotion expression - Clear mood representation"
+        f"1. FACE IDENTITY ACCURACY\n"
+        f"2. Preserve apparent age and unique identity details\n"
+        f"3. Gentle style fidelity\n"
+        f"4. Clear emotion expression"
     )
-    cache_key = f"{child_id}:{emotion}:{avatar_type}"
+    cache_key = f"{emotion}:{avatar_type}"
     
     try:
         print(f" Firing parallel pipeline request for state: [{emotion.upper()}] in {avatar_type} style")
-        image_bytes = await execute_gpt_image_call(settings.PRIMARY_MODEL, master_rendering_prompt, child_id, emotion, avatar_type, quality_tier="low")
+        image_bytes = await execute_gpt_image_call(
+            settings.PRIMARY_MODEL,
+            master_rendering_prompt,
+            emotion,
+            avatar_type,
+            quality_tier="low",
+            source_image_bytes=source_image_bytes,
+            mime_type=mime_type,
+        )
         return emotion, image_bytes
     except Exception as primary_error:
         print(f"Primary model failed for [{emotion}], hitting fallback. Error: {str(primary_error)}")
         try:
-            image_bytes = await execute_gpt_image_call(settings.SECONDARY_MODEL, master_rendering_prompt, child_id, emotion, avatar_type, quality_tier="low")
+            image_bytes = await execute_gpt_image_call(
+                settings.SECONDARY_MODEL,
+                master_rendering_prompt,
+                emotion,
+                avatar_type,
+                quality_tier="low",
+                source_image_bytes=source_image_bytes,
+                mime_type=mime_type,
+            )
             return emotion, image_bytes
         except Exception as fallback_error:
             print(f" Critical System Failure for state [{emotion}]: {str(fallback_error)}")
@@ -194,7 +221,7 @@ async def generate_all_states_avatars(child_id: str, file_bytes: bytes, mime_typ
     
     # Step 2: Create concurrent coroutine tasks for your 6 required states
     tasks = [
-        generate_single_state_worker(emotion, instruction, identity_details, child_id, avatar_type, has_hair)
+        generate_single_state_worker(emotion, instruction, identity_details, avatar_type=avatar_type, has_hair=has_hair)
         for emotion, instruction in EMOTION_MODIFIERS.items()
     ]
     
@@ -207,7 +234,15 @@ async def generate_all_states_avatars(child_id: str, file_bytes: bytes, mime_typ
     return generated_assets
 
 
-async def execute_gpt_image_call(model_name: str, prompt_text: str, child_id: str, emotion: str, avatar_type: str, quality_tier: str) -> bytes:
+async def execute_gpt_image_call(
+    model_name: str,
+    prompt_text: str,
+    emotion: str,
+    avatar_type: str,
+    quality_tier: str,
+    source_image_bytes: bytes | None = None,
+    mime_type: str = "image/png",
+) -> bytes:
     """
     Executes the downstream rendering query running blocking requests inside
     an async loop executor to prevent performance degradation.
@@ -215,19 +250,34 @@ async def execute_gpt_image_call(model_name: str, prompt_text: str, child_id: st
     loop = asyncio.get_running_loop()
     
     try:
-        response = await loop.run_in_executor(
-            None,
-            lambda: client.images.generate(
-                model=model_name,
-                prompt=prompt_text,
-                n=1,
-                size=AVATAR_SIZE,
-                output_format="png",
-                extra_body={
-                    "quality": quality_tier
-                }
+        response = None
+        if source_image_bytes:
+            image_stream = BytesIO(source_image_bytes)
+            image_stream.name = f"source_reference.{mime_type.split('/')[-1] or 'png'}"
+            response = await loop.run_in_executor(
+                None,
+                lambda: client.images.edit(
+                    model=model_name,
+                    image=image_stream,
+                    prompt=prompt_text,
+                    n=1,
+                    size=AVATAR_SIZE,
+                    output_format="png",
+                    quality=quality_tier,
+                )
             )
-        )
+        else:
+            response = await loop.run_in_executor(
+                None,
+                lambda: client.images.generate(
+                    model=model_name,
+                    prompt=prompt_text,
+                    n=1,
+                    size=AVATAR_SIZE,
+                    output_format="png",
+                    quality=quality_tier,
+                )
+            )
 
         image_bytes = None
         if response.data:

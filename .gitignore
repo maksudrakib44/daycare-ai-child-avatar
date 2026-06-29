@@ -22,3 +22,14 @@ generated_output/
 # IDE Configurations
 .vscode/
 .idea/
+
+# Docker
+.dockerignore
+
+# Python package artifacts
+build/
+dist/
+*.egg-info/
+
+# Logs
+*.log

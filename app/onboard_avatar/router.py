@@ -1,12 +1,13 @@
-from io import BytesIO
-import zipfile
+import asyncio
+import uuid
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, status
-from fastapi.responses import StreamingResponse
-from typing import Literal
-from app.onboard_avatar.service import generate_all_states_avatars
+from app.onboard_avatar.service import (
+    extract_visual_identity_map,
+    generate_single_state_worker,
+    EMOTION_MODIFIERS,
+)
 from app.onboard_avatar.storage import upload_bytes_to_s3
 from config import settings
-import uuid
 
 router = APIRouter(
     prefix="/ai/avatar",
@@ -18,13 +19,11 @@ router = APIRouter(
     summary="Onboard child and generate all multi-state face avatars at once",
 )
 async def onboard_child_avatar(
-    child_id: str = Form(..., description="Unique identification index of the child"),
-    daycare_id: str = Form(..., description="Unique verification index of the daycare asset branch"),
-    avatar_type: Literal["cartoon", "watercolor", "pixel_art", "sticker"] = Form(..., description="Type of avatar to generate: cartoon, watercolor, pixel_art, or sticker"),
+    avatar_type: str = Form(..., description="Type of avatar to generate: cartoon, watercolor, pixel_art, or sticker"),
     file: UploadFile = File(..., description="Target reference identification photo source binary")
 ):
     """
-    Accepts a reference photo and generates all required face avatar states in one call.
+    Accepts a reference photo and generates the requested avatar style in one call.
     Returns object storage URLs for each generated PNG asset so the backend can own storage.
     """
     # 1. Enforce safety checks asserting clean content streams
@@ -37,58 +36,72 @@ async def onboard_child_avatar(
     try:
         # 2. Read file bytes directly
         file_bytes = await file.read()
-        
-        # 3. Trigger batch generation execution flow
-        results_map = await generate_all_states_avatars(
-            child_id=child_id,
-            daycare_id=daycare_id,
-            file_bytes=file_bytes,
-            mime_type=file.content_type,
-            avatar_type=avatar_type
-        )
 
-        failed = [emotion for emotion, image_bytes in results_map.items() if image_bytes is None]
-        if failed:
+        # 3. Extract identity once and generate all required emotion variants in parallel
+        identity_details, has_hair = await extract_visual_identity_map(file_bytes, file.content_type)
+
+        generation_tasks = [
+            generate_single_state_worker(
+                emotion,
+                instruction,
+                identity_details,
+                avatar_type=avatar_type,
+                has_hair=has_hair,
+                source_image_bytes=file_bytes,
+                mime_type=file.content_type,
+            )
+            for emotion, instruction in EMOTION_MODIFIERS.items()
+        ]
+        generated_results = await asyncio.gather(*generation_tasks)
+
+        allowed_types = {"cartoon", "watercolor", "pixel_art", "sticker"}
+        if avatar_type not in allowed_types:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid avatar_type: {avatar_type}. Allowed values are: {', '.join(sorted(allowed_types))}."
+            )
+
+        generated_assets = {
+            emotion: image_bytes
+            for emotion, image_bytes in generated_results
+            if image_bytes is not None
+        }
+
+        if not generated_assets:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Generation failed for states: {', '.join(failed)}"
+                detail="No avatar images could be generated."
+            )
+
+        if not (
+            settings.S3_BUCKET_NAME
+            and settings.S3_ACCESS_KEY
+            and settings.S3_SECRET_KEY
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="S3 storage must be configured for production deployment."
             )
 
         avatars = []
-        upload_successful = bool(settings.S3_BUCKET)
-
-        if upload_successful:
-            for emotion, image_bytes in results_map.items():
-                key = f"{daycare_id or 'unknown'}/{child_id}/{avatar_type}/{emotion}-{uuid.uuid4().hex}.png"
-                public_url = upload_bytes_to_s3(image_bytes, key, content_type=file.content_type)
-                if not public_url:
-                    upload_successful = False
-                    break
-
+        session_id = uuid.uuid4().hex
+        for emotion, image_bytes in generated_assets.items():
+            key = f"generated/{session_id}/{avatar_type}/{emotion}-{uuid.uuid4().hex}.png"
+            public_url = upload_bytes_to_s3(image_bytes, key, content_type=file.content_type)
+            if public_url:
                 avatars.append({"emotion": emotion, "url": public_url, "file_key": key})
 
-        if upload_successful and avatars:
-            return {
-                "child_id": child_id,
-                "daycare_id": daycare_id,
-                "avatar_type": avatar_type,
-                "avatars": avatars,
-            }
+        if not avatars:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="S3 upload failed for generated avatars. Check S3 credentials, bucket, or endpoint configuration."
+            )
 
-        archive_buffer = BytesIO()
-        with zipfile.ZipFile(archive_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
-            for emotion, image_bytes in results_map.items():
-                filename = f"{child_id}_{avatar_type}_{emotion}.png"
-                archive.writestr(filename, image_bytes)
-
-        archive_buffer.seek(0)
-        return StreamingResponse(
-            archive_buffer,
-            media_type="application/zip",
-            headers={
-                "Content-Disposition": f"attachment; filename=\"{child_id}_{avatar_type}_avatars.zip\""
-            }
-        )
+        return {
+            "avatar_type": avatar_type,
+            "status": "completed",
+            "avatars": avatars,
+        }
         
     except Exception as pipeline_error:
         raise HTTPException(
